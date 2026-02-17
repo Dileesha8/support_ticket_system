@@ -1,21 +1,16 @@
 import json
 import logging
 from django.conf import settings
-from anthropic import Anthropic, APIError, APITimeoutError, APIConnectionError
+from openai import OpenAI
 
 logger = logging.getLogger(__name__)
 
 
 class LLMClassifier:
     """
-    Service class for classifying support tickets using Anthropic's Claude API.
-    
-    This service analyzes ticket descriptions and suggests:
-    - Category: billing, technical, account, or general
-    - Priority: low, medium, high, or critical
+    Service class for classifying support tickets using OpenAI's GPT.
     """
     
-    # Classification prompt - designed for accurate categorization
     CLASSIFICATION_PROMPT = """You are a support ticket classification assistant. Analyze the following support ticket description and classify it into a category and priority level.
 
 Categories:
@@ -34,58 +29,48 @@ Ticket Description:
 {description}
 
 Respond with ONLY a JSON object in this exact format (no other text):
-{{"category": "one_of_the_four_categories", "priority": "one_of_the_four_priorities"}}
-
-Examples:
-- "I can't log into my account" → {{"category": "account", "priority": "high"}}
-- "The website is completely down for all users" → {{"category": "technical", "priority": "critical"}}
-- "How do I change my profile picture?" → {{"category": "general", "priority": "low"}}
-- "I was charged twice for my subscription" → {{"category": "billing", "priority": "high"}}
-"""
+{{"category": "one_of_the_four_categories", "priority": "one_of_the_four_priorities"}}"""
     
     def __init__(self):
-        """Initialize the Anthropic client."""
-        self.api_key = settings.ANTHROPIC_API_KEY
+        """Initialize the OpenAI client."""
+        self.api_key = settings.OPENAI_API_KEY
         self.client = None
         if self.api_key:
             try:
-                self.client = Anthropic(api_key=self.api_key)
+                self.client = OpenAI(api_key=self.api_key)
             except Exception as e:
-                logger.error(f"Failed to initialize Anthropic client: {e}")
+                logger.error(f"Failed to initialize OpenAI client: {e}")
     
     def classify_ticket(self, description: str) -> dict:
         """
         Classify a ticket description into category and priority.
-        
-        Args:
-            description: The ticket description text
-            
-        Returns:
-            dict with 'suggested_category' and 'suggested_priority' keys,
-            or None values if classification fails
         """
         # Return defaults if no API key configured
         if not self.client or not self.api_key:
-            logger.warning("LLM API key not configured, returning default classification")
+            logger.warning("OpenAI API key not configured, returning default classification")
             return self._get_default_classification()
         
         try:
-            # Call Claude API
-            message = self.client.messages.create(
-                model="claude-sonnet-4-20250514",
-                max_tokens=200,
-                temperature=0,  # Use 0 for deterministic classification
+            # Call OpenAI API
+            response = self.client.chat.completions.create(
+                model="gpt-4o-mini",
                 messages=[
+                    {
+                        "role": "system",
+                        "content": "You are a support ticket classifier. Respond only with JSON."
+                    },
                     {
                         "role": "user",
                         "content": self.CLASSIFICATION_PROMPT.format(description=description)
                     }
-                ]
+                ],
+                temperature=0,
+                max_tokens=100
             )
             
             # Extract response text
-            response_text = message.content[0].text.strip()
-            logger.info(f"LLM response: {response_text}")
+            response_text = response.choices[0].message.content.strip()
+            logger.info(f"OpenAI response: {response_text}")
             
             # Parse JSON response
             try:
@@ -96,7 +81,7 @@ Examples:
                     category = classification['category']
                     priority = classification['priority']
                     
-                    # Validate category and priority values
+                    # Validate values
                     valid_categories = ['billing', 'technical', 'account', 'general']
                     valid_priorities = ['low', 'medium', 'high', 'critical']
                     
@@ -113,44 +98,27 @@ Examples:
                         'suggested_priority': priority
                     }
                 else:
-                    logger.error("LLM response missing required fields")
+                    logger.error("OpenAI response missing required fields")
                     return self._get_default_classification()
                     
             except json.JSONDecodeError as e:
-                logger.error(f"Failed to parse LLM response as JSON: {e}")
-                # Try to extract category and priority from text
+                logger.error(f"Failed to parse OpenAI response as JSON: {e}")
                 return self._extract_from_text(response_text)
         
-        except APITimeoutError:
-            logger.error("LLM API request timed out")
-            return self._get_default_classification()
-        
-        except APIConnectionError:
-            logger.error("Failed to connect to LLM API")
-            return self._get_default_classification()
-        
-        except APIError as e:
-            logger.error(f"LLM API error: {e}")
-            return self._get_default_classification()
-        
         except Exception as e:
-            logger.error(f"Unexpected error during classification: {e}")
+            logger.error(f"Error during classification: {e}")
             return self._get_default_classification()
     
     def _extract_from_text(self, text: str) -> dict:
-        """
-        Fallback method to extract category and priority from non-JSON text.
-        """
+        """Fallback method to extract category and priority from non-JSON text."""
         text_lower = text.lower()
         
-        # Try to find category
         category = 'general'
         for cat in ['billing', 'technical', 'account', 'general']:
             if cat in text_lower:
                 category = cat
                 break
         
-        # Try to find priority
         priority = 'medium'
         for prio in ['critical', 'high', 'medium', 'low']:
             if prio in text_lower:
@@ -163,9 +131,7 @@ Examples:
         }
     
     def _get_default_classification(self) -> dict:
-        """
-        Return default classification when LLM is unavailable or fails.
-        """
+        """Return default classification when AI is unavailable."""
         return {
             'suggested_category': 'general',
             'suggested_priority': 'medium'

@@ -21,7 +21,7 @@ export const ticketAPI = {
     if (filters.search) params.append('search', filters.search);
     
     const response = await api.get(`/tickets/?${params.toString()}`);
-    return response.data;
+    return response.data.results || response.data;
   },
   
   // Create a new ticket

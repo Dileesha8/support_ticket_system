@@ -57,6 +57,7 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 
 # Database
+# Database
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',
@@ -67,6 +68,7 @@ DATABASES = {
         'PORT': os.environ.get('POSTGRES_PORT', '5432'),
     }
 }
+
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -107,4 +109,5 @@ CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
 
 # LLM API Key
-ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY', '')
+# LLM API Key
+OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')

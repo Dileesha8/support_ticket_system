@@ -6,6 +6,6 @@ router = DefaultRouter()
 router.register(r'tickets', TicketViewSet, basename='ticket')
 
 urlpatterns = [
-    path('', include(router.urls)),
-    path('tickets/classify/', classify_ticket, name='classify-ticket'),
+    path('tickets/classify/', classify_ticket, name='classify-ticket'),  # ← This FIRST
+    path('', include(router.urls)),  # ← Router SECOND
 ]
